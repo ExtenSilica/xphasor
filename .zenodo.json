@@ -1,0 +1,12 @@
+{
+  "title": "Xphasor: Synchrophasor Instructions for Small RISC-V Phasor Measurement Units",
+  "license": "apache-2.0",
+  "upload_type": "software",
+  "version": "0.1.0",
+  "creators": [
+    {
+      "name": "Pedroni, Felipe Thomaz",
+      "affiliation": "ExtenSilica"
+    }
+  ]
+}
