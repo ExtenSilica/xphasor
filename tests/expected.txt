@@ -1,0 +1,18 @@
+Xphasor demo: NS=80, 4 channels, 59.8 Hz, 30 reports/s, 0.5 s
+t_us=66666 ch0 mag_ppm=494953 ang_udeg=-4799971 df_uhz=-199994 rocof_uhz_s=0
+t_us=66666 ch1 mag_ppm=494952 ang_udeg=-124800148 df_uhz=-200022 rocof_uhz_s=0
+t_us=66666 ch2 mag_ppm=494953 ang_udeg=115199976 df_uhz=-200016 rocof_uhz_s=0
+t_us=66666 ch3 mag_ppm=70712 ang_udeg=-34799180 df_uhz=-199926 rocof_uhz_s=0
+t_us=200000 ch0 mag_ppm=494952 ang_udeg=-14399838 df_uhz=-199962 rocof_uhz_s=1710
+t_us=200000 ch1 mag_ppm=494953 ang_udeg=-134399985 df_uhz=-200000 rocof_uhz_s=-90
+t_us=200000 ch2 mag_ppm=494954 ang_udeg=105599944 df_uhz=-200023 rocof_uhz_s=-1560
+t_us=200000 ch3 mag_ppm=70714 ang_udeg=-44399433 df_uhz=-199894 rocof_uhz_s=8580
+t_us=333333 ch0 mag_ppm=494955 ang_udeg=-24000169 df_uhz=-199995 rocof_uhz_s=1140
+t_us=333333 ch1 mag_ppm=494954 ang_udeg=-143999973 df_uhz=-199988 rocof_uhz_s=990
+t_us=333333 ch2 mag_ppm=494952 ang_udeg=96000034 df_uhz=-199987 rocof_uhz_s=330
+t_us=333333 ch3 mag_ppm=70713 ang_udeg=-53999292 df_uhz=-199964 rocof_uhz_s=1740
+t_us=466666 ch0 mag_ppm=494953 ang_udeg=-33599833 df_uhz=-199969 rocof_uhz_s=1380
+t_us=466666 ch1 mag_ppm=494954 ang_udeg=-153599876 df_uhz=-199978 rocof_uhz_s=1170
+t_us=466666 ch2 mag_ppm=494953 ang_udeg=86399913 df_uhz=-200002 rocof_uhz_s=240
+t_us=466666 ch3 mag_ppm=70714 ang_udeg=-63598636 df_uhz=-199852 rocof_uhz_s=4440
+reports=14 checksum=f02f69c5

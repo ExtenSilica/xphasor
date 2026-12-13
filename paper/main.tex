@@ -1,0 +1,462 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+
+\definecolor{xgreen}{HTML}{0B6E4F}
+\definecolor{xgray}{HTML}{52514E}
+\definecolor{xfill}{HTML}{E8F3EE}
+\newcommand{\insn}[1]{\texttt{#1}}
+
+\begin{document}
+
+\title{Xphasor: Synchrophasor Instructions for Small RISC-V Phasor Measurement Units}
+
+\author{\IEEEauthorblockN{Felipe Thomaz Pedroni}
+\IEEEauthorblockA{Founder, ExtenSilica\\
+S\~ao Paulo, Brazil\\
+felipe.pedroni@extensilica.com}}
+
+\maketitle
+
+\begin{abstract}
+A phasor measurement unit (PMU) must filter every sample of every channel before it can report
+synchrophasors. On a small RISC-V core without a DSP unit, the exact per-sample update needs
+64-bit arithmetic and dominates the processor time. We present Xphasor, a custom RV32 extension
+whose main instruction performs the complete per-sample, per-channel update: delay line, twiddle
+table, an exact integer sliding DFT, and two window sums that together form the P-class reference
+filter of IEC/IEEE 60255-118-1 with a quarter-cycle ripple cancellation. The signal processing
+is not new: the filter is the standard's, the sliding DFT is the modulated sliding DFT, and the
+quarter-cycle cancellation has been published. The contribution is the instruction-set interface,
+its exact integer semantics and their evaluation. On the full NEORV32 processor, the update costs
+28.5 cycles per channel-sample against 297.4 for straightforward C, 10.4$\times$ less; an
+8-channel PMU at 4,800 samples/s and 60 reports/s drops from 12.9\,\% to 2.5\,\% of a 100\,MHz
+core. In bit-exact simulation with the firmware's integer report chain, every P-class test we ran
+passes, with steady-state total vector error below 0.002\,\%. In a complete NEORV32 SoC on a
+Lattice ECP5 the unit adds 1,063 LUT4, two block RAMs and two DSP blocks and is not on the
+critical path. All RTL, models, tests, firmware and scripts are released as an open package.
+\end{abstract}
+
+\begin{IEEEkeywords}
+RISC-V, custom instructions, phasor measurement unit, synchrophasor, sliding DFT, IEC/IEEE 60255-118-1, NEORV32, FPGA
+\end{IEEEkeywords}
+
+% ------------------------------------------------------------------------------------------------
+\section{Introduction}
+
+A phasor measurement unit samples voltages and currents, estimates the fundamental phasor of
+each channel against UTC, and reports magnitude, angle, frequency and rate of change of frequency
+(ROCOF) tens of times per second. The requirements are set by IEC/IEEE 60255-118-1~\cite{iec60255},
+which defines a protection class (P) and a measurement class (M) and a reference model for each.
+Transmission PMUs are dedicated instruments. Distribution grids and low-voltage monitoring
+want many more of them at a much lower cost; the Brazilian MedFasee project, for example, built a
+synchrophasor system with PMUs installed in low-voltage networks at universities across the
+country~\cite{medfasee}, and open platforms such as OpenPMU target the same need~\cite{openpmu}.
+
+A low-cost PMU, or a PMU function added to a meter, relay or inverter controller, runs on a small
+microcontroller-class core or a soft core in an FPGA. Its fixed workload is the per-sample filter:
+every sample of every channel has to enter a demodulating filter. With 16-bit samples and an exact
+integer filter the accumulators exceed 32 bits, so on an RV32 core each update becomes four
+32$\times$32$\rightarrow$64-bit products and a chain of carries. The reporting itself happens only
+tens of times per second.
+
+This paper moves the per-sample work into the instruction set. Its contributions are:
+\begin{itemize}
+\item \textbf{Xphasor}, a four-instruction custom RV32 extension. Its main instruction,
+\insn{phs.push}, performs the complete update of one channel for one sample; a window of its
+output is exactly the P-class reference filter (Section~\ref{sec:ext}).
+\item An implementation as a portable VHDL core with a NEORV32 integration, a bit-exact C model
+and an integer report chain for cores without an FPU (Section~\ref{sec:impl}).
+\item A verification across RTL, C and Python that agree bit for bit, down to the reported values
+(Section~\ref{sec:verif}).
+\item An evaluation of measurement quality against the P class, of speed on the full NEORV32, and
+of area and timing on a Lattice ECP5 (Sections~\ref{sec:quality} and~\ref{sec:eval}).
+\end{itemize}
+
+% ------------------------------------------------------------------------------------------------
+\section{Background and Related Work}
+
+\subsection{Synchrophasors and the P class}
+A synchrophasor is the complex amplitude of the fundamental, referenced to a cosine at the nominal
+frequency $f_0$ aligned with UTC, and time-tagged. Accuracy is measured as total vector error
+(TVE), frequency error (FE) and ROCOF error (RFE). For the P class the steady-state limits are
+1\,\% TVE and 5\,mHz FE, with dynamic tests for modulation, frequency ramps and steps. The standard
+specifies requirements, not algorithms, but gives a reference model. Its P-class filter is a
+two-cycle triangular FIR, which the 2011 text also describes as a one-cycle Fourier transform
+followed by a one-cycle average~\cite{c37118_2011}. The 2018 joint edition relaxed several ROCOF
+limits; recent P-class work evaluates steady-state ROCOF against 0.4\,Hz/s and measures step
+response times against 1\,\% TVE, 5\,mHz FE and 0.4\,Hz/s RFE~\cite{macii}.
+
+\subsection{Sliding DFTs and PMU algorithms}
+The sliding DFT updates one DFT bin per sample with one complex multiply~\cite{jacobsen}. Its
+classic form rotates the accumulator every sample and is marginally stable in finite precision.
+The modulated sliding DFT folds the rotation into the twiddle index, so the accumulator is only
+added to and subtracted from~\cite{duda}. PMU algorithms built on DFTs are numerous. Romano and
+Paolone implemented an enhanced interpolated DFT in an FPGA PMU~\cite{romano_fpga} and used the
+modulated sliding DFT for high reporting rates~\cite{romano_msdft}. García-Veloso et al.\ cancel
+the negative-frequency image of the fundamental with a signal delayed by a quarter period, the
+delayed in-quadrature interpolated DFT~\cite{diq}, and validated it in a prototype that meets
+both classes~\cite{diq_proto}.
+
+\subsection{Instruction-set support}
+These PMUs use dedicated FPGA logic, DSPs or general-purpose processors. Complex multiplication
+is available as an instruction in several DSP-oriented ISAs and custom RISC-V extensions, but it
+covers only one step of the update. In an open-web search we found no instruction-set extension
+whose instruction is the per-sample, per-channel update of a synchrophasor estimator. RISC-V
+reserves the CUSTOM-0 major opcode for such extensions~\cite{riscv_unpriv}, and the NEORV32
+processor~\cite{neorv32} exposes it through a Custom Functions Unit (CFU) that receives the
+instruction word and two source operands and returns one result.
+
+% ------------------------------------------------------------------------------------------------
+\section{The Xphasor Extension}
+\label{sec:ext}
+
+\subsection{Programmer's model}
+Two synthesis parameters define an instance: $N$, the number of samples per nominal cycle
+(default 80, i.e.\ 4,800 samples/s at 60\,Hz), and $C$, the number of channels (default 8). The
+unit holds a phase index $m\in[0,N)$, a fill counter, two window gates, and per channel a delay
+line of the last $N$ samples and three complex accumulators of 48 bits: $S_1$, $A$ and $B$. A
+read-only ROM holds the twiddles $T[m]=\mathrm{rnd}(32767\,e^{-j2\pi m/N})$. There are no new CSRs.
+
+\subsection{Instructions and encoding}
+All instructions are R-type in CUSTOM-0 with $\textit{funct7}=0000010$
+(Table~\ref{tab:enc}), which keeps them apart from other packages of the same registry.
+
+\begin{table}[t]
+\caption{Xphasor instructions (CUSTOM-0, \textit{funct7}\,=\,0000010)}
+\label{tab:enc}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llp{4.15cm}@{}}
+\toprule
+\textit{f3} & Mnemonic & Operation \\
+\midrule
+000 & \insn{phs.push rd,rs1,rs2} & sample \texttt{rs1[15:0]} of channel \texttt{rs2}: delay line, $S_1$, $A$, $B$; \texttt{rd} $\leftarrow$ sample leaving the window \\
+001 & \insn{phs.tick rd,rs1} & next sample period: $m{+}{+}$, gates and clears of $A$, $B$ from \texttt{rs1}; \texttt{rd} $\leftarrow m$ \\
+010 & \insn{phs.rd rd,rs1,rs2} & read $S_1$, $A$ or $B$ (re/im, low/high word) of channel \texttt{rs2}, or an info word \\
+011 & \insn{phs.sync rd,rs1} & $m\leftarrow$ \texttt{rs1} at the PPS edge; clear all state \\
+1xx & reserved & illegal instruction \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Semantics}
+For channel $c$ and sample $x(n)$ at phase index $m=n \bmod N$, \insn{phs.push} computes
+\begin{align}
+S_1 &\leftarrow S_1 + \big(x(n) - x(n-N)\big)\,T[m], \label{eq:s1}\\
+A &\leftarrow A + g_A S_1, \qquad B \leftarrow B + g_B S_1, \nonumber
+\end{align}
+where $x(n-N)$ comes from the delay line (zero during the $N$ periods after \insn{phs.sync}) and
+$g_A, g_B$ are the gates set by the previous \insn{phs.tick}. Because $T$ has period $N$, the
+product removed is exactly the one added $N$ samples earlier, and all arithmetic is integer, so
+\begin{equation}
+S_1(n) = \sum_{i=n-N+1}^{n} x(i)\,T[i \bmod N] \label{eq:direct}
+\end{equation}
+holds exactly at all times: the demodulated one-cycle sum, referenced to the sample at which
+$m=0$, with no recursive rounding and no drift. With \insn{phs.sync} at the PPS edge, that
+reference is UTC.
+
+\subsection{Windows}
+With its gate open for the $N$ samples ending at sample $e$, window $A$ holds
+\begin{align}
+A &= \sum_{j=0}^{N-1} S_1(e-j) \nonumber\\
+  &= \sum_{k=-(N-1)}^{N-1} (N-|k|)\,x(c+k)\,T[(c+k)\bmod N],
+\end{align}
+$c=e-N+1$: the two-cycle triangular filter of the P-class reference model, centred at $c$. Off
+nominal frequency, the negative-frequency image leaves a small ripple at $2f_0$ in the estimate.
+Window $B$, gated a quarter cycle ($N/4$ samples) earlier, carries the same ripple with opposite
+sign, so $P=A+B$ cancels it, the idea of~\cite{diq} applied to the two window outputs. The time
+tag is the centre of both windows, $e-(N-1)-N/8$; with $N=80$ that is 89 samples, 18.5\,ms. For a
+sine of amplitude $a$ at $f_0$, $|P| = 32767\,a\,N^2$ and $\arg P$ is the synchrophasor angle.
+
+\subsection{Reporting in software}
+The unit stops at $P$. Software reads $A$ and $B$ (four 32-bit reads each) when the windows close
+and computes the report with integers only: normalization, a 30-iteration CORDIC for magnitude
+and angle, the frequency deviation from the angle advance between reports, ROCOF from the
+frequency change, and compensation of the filter's magnitude attenuation off nominal,
+$1/\!\left(\mathrm{sinc}^2\delta\cos(\pi\delta/4)\right)\approx 1+\pi^2 k\delta^2$ with
+$\delta=\Delta f/f_0$. A scheduler helper returns the \insn{phs.tick} control word for any
+reporting rate up to $f_0$.
+
+% ------------------------------------------------------------------------------------------------
+\section{Implementation}
+\label{sec:impl}
+
+\subsection{Portable core}
+\texttt{xphasor\_core.vhd} has no SoC or vendor dependency (Fig.~\ref{fig:core}). One operation is
+in flight at a time and every operation completes in five cycles. The delay line
+($C\times 2^{\lceil\log_2 N\rceil}\times 16$ bits) and the twiddle ROM are synchronous memories
+read at issue; the ROM is computed at elaboration with \texttt{ieee.math\_real}. The difference
+$x(n)-x(n-N)$ (17 bits) multiplies the registered twiddle in two 17$\times$16 multipliers; the
+48-bit sum of $S_1$ and the two window sums follow, and the accumulators are written back.
+Clearing all channels (in \insn{phs.tick} and \insn{phs.sync}) takes one cycle: it sets
+per-channel flags, and a flagged accumulator reads as zero until its next write.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3mm and 2.1mm,
+  blk/.style={draw, rounded corners=1pt, fill=xfill, minimum height=8mm, minimum width=12mm, align=center, inner sep=1.5pt},
+  mem/.style={draw, fill=white, minimum height=6mm, align=center, inner sep=1.5pt},
+  stg/.style={xgray, font=\tiny},
+  >={Stealth[length=1.5mm]}]
+  \node[blk] (ring) {delay line\\read/write};
+  \node[blk, right=of ring] (sub) {$d=x$\\$-\,x(n{-}N)$};
+  \node[blk, right=of sub] (mul) {$d\cdot T[m]$\\2 DSPs};
+  \node[blk, right=of mul] (s1) {$S_1\mathrel{+}=$\\48 bits};
+  \node[blk, right=of s1] (ab) {$A\mathrel{+}=g_AS_1$\\$B\mathrel{+}=g_BS_1$};
+  \node[mem, below=6mm of mul] (rom) {twiddle ROM $T[m]$};
+  \node[mem, above=5mm of $(s1)!0.5!(ab)$] (acc) {accumulators $S_1,A,B$: $C\times 6\times 48$ bits};
+  \node[mem, above=5mm of ring] (dl) {$C\times N\times 16$ bits};
+  \draw[->] (ring) -- (sub); \draw[->] (sub) -- (mul); \draw[->] (rom) -- (mul);
+  \draw[->] (mul) -- (s1); \draw[->] (s1) -- (ab);
+  \draw[<->] (dl) -- (ring);
+  \draw[->] (acc.south -| s1.north) -- (s1.north);
+  \draw[->] (ab.north) -- (acc.south -| ab.north);
+  \node[left=2mm of ring, align=center] (x) {$x$,\\ch};
+  \draw[->] (x) -- (ring);
+  \foreach \n/\t in {ring/E0, sub/E1, mul/E2, s1/E3, ab/E4} \node[stg, below=0.6mm of \n.south west, anchor=north west] {\t};
+\end{tikzpicture}
+\caption{\insn{phs.push} datapath. E0--E4: pipeline stages; one operation in flight, five-cycle
+latency.}
+\label{fig:core}
+\end{figure}
+
+\subsection{NEORV32 integration}
+A small adapter decodes CUSTOM-0 instructions with $\textit{funct7}=0000010$ and
+$\textit{funct3}=0\texttt{xx}$ and starts the core. For every other instruction routed to the CFU
+it never asserts valid, so the CPU raises an illegal-instruction exception after its CFU timeout.
+A script generates single-file drop-ins for NEORV32 v1.13.8.2 and later (whose CFU has a third
+source operand) and for earlier versions.
+
+\subsection{Software interface}
+A C header provides the intrinsics through the assembler's \texttt{.insn} directive, so stock
+GCC and Clang build it, a bit-exact software model of the unit, the scheduler and the integer
+report chain. A Python port of the chain sits on top of the golden model; the quality study uses
+it, so the study measures the arithmetic the firmware runs.
+
+% ------------------------------------------------------------------------------------------------
+\section{Verification}
+\label{sec:verif}
+Table~\ref{tab:verif} lists the checks. The golden model defines the semantics; its self-checks
+include the exactness of~(\ref{eq:direct}) against direct sums and the equality of a full window
+with the triangular filter. Two stateful vector sequences drive the RTL: 1,867 vectors through the
+NEORV32 drop-in ($N=80$, $C=8$) and 350 through the core with $N=15$, $C=4$ (a non-power-of-two
+$N$). Six bugs planted in the RTL were all caught. On the complete NEORV32 the firmware runs the
+vectors through the real instructions, checks that reserved encodings trap without side effects,
+runs a 4-channel PMU demo that prints the same reports and checksum as the software model, and
+checks that the software baseline and the unit end the benchmark with identical $S_1$, $A$ and $B$.
+
+\begin{table}[t]
+\caption{Verification}
+\label{tab:verif}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{3.15cm}p{4.95cm}@{}}
+\toprule
+Level & Checks \\
+\midrule
+Golden model (Python) & 6 properties: twiddles, invariant (\ref{eq:direct}) at 3 configurations, window = triangle filter, phasor at $f_0$, 48-bit wrap, info word \\
+RTL unit (GHDL) & 1,867 + 350 vectors, result and 5-cycle latency; 6 reserved encodings never complete and change no state \\
+Mutation & 6 planted bugs (twiddle sign, clears, fill masking, gates, sign extension), all detected \\
+C model & all vectors; CORDIC vs.\ libm; scheduler windows at 60, 30, 10 reports/s; report accuracy on tones \\
+Cross-language & Python chain reproduces the C demo bit for bit (0.5\,s and 0.2\,s runs) \\
+Full NEORV32 v1.13.8.2 & 700 vectors, traps, demo identical to the model, software = hardware state: 800 checks, 0 errors \\
+Legacy drop-in & elaborates in the full NEORV32 v1.13.7.6 with the CFU enabled \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------------------------------------
+\section{Measurement Quality}
+\label{sec:quality}
+
+\subsection{Setup}
+We ran the P-class tests on the bit-exact model plus the integer report chain: 60\,Hz, $N=80$,
+16-bit samples, rated signal at 50\,\% of full scale, 60 reports/s, $P=A+B$. Steady state:
+41 frequencies over $f_0\pm2$\,Hz, magnitudes from 10\,\% to 200\,\% of rated, a phase sweep, and
+1\,\% harmonics of orders 2--39 (order 40 is the Nyquist limit at $N=80$). Dynamic: amplitude and
+phase modulation ($k_x=k_a=0.1$, and $k_a=0.1$ alone) at 0.1--2\,Hz, $\pm1$\,Hz/s ramps over
+$\pm2$\,Hz, and magnitude and phase steps with 40 equivalent-time offsets. Signals are ideal sines
+quantized to 16 bits; the analog front end and clock errors are not modelled.
+
+\subsection{Results}
+Table~\ref{tab:quality} and Fig.~\ref{fig:margins} give the results. Steady-state TVE stays below
+0.002\,\%, under 0.2\,\% of its limit, and the integer arithmetic is not the limiting factor.
+Harmonics are rejected at nominal frequency, since the triangle has double zeros at every harmonic
+of $f_0$. The margins that matter are dynamic: the ROCOF step response (95\,\% of its limit), the
+phasor response to a phase step (84\,\%), and the frequency error in the ramp (84\,\%). All three
+come from differencing report-rate angles in software, not from the unit. A central difference
+for ROCOF lowered its noise but broke the ramp limit (0.27\,Hz/s) and was dropped. ROCOF noise
+from 16-bit quantization grows as the signal shrinks: 0.004\,Hz/s at rated level, 0.05\,Hz/s at
+10\,\% of rated, still far below 0.4\,Hz/s but above the 0.01\,Hz/s of the superseded 2011 text.
+
+\begin{table}[t]
+\caption{P-class results, worst case per test (limit in parentheses)}
+\label{tab:quality}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Test & TVE (\%) & FE (Hz) & RFE (Hz/s) \\
+\midrule
+Frequency $f_0\pm2$\,Hz & 0.0019 (1) & 0.00009 (0.005) & 0.0086 (0.4) \\
+Harmonics 1\,\% ($h\le39$) & 0.0012 (1) & $<$0.00001 (0.005) & $<$0.0001 (0.4) \\
+Modulation $k_x{=}k_a{=}0.1$ & 0.060 (3) & 0.021 (0.06) & 0.53 (3) \\
+Ramp $\pm1$\,Hz/s & 0.017 (1) & 0.0084 (0.01) & 0.046 (0.1) \\
+\midrule
+\multicolumn{4}{@{}l@{}}{Steps, cycles: phasor 1.42 (1.70), freq.\ 2.83 (3.50), ROCOF 3.80 (4.00)} \\
+\multicolumn{4}{@{}l@{}}{Delay 1.5\,ms (4.2\,ms); overshoot 0.01\,\% (5\,\%)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_margins.pdf}
+\caption{Share of each P-class limit used (bit-exact simulation, 60\,Hz, $N=80$, 16-bit samples).}
+\label{fig:margins}
+\end{figure}
+
+% ------------------------------------------------------------------------------------------------
+\section{Evaluation}
+\label{sec:eval}
+
+\subsection{Setup}
+The firmware runs on the complete NEORV32 v1.13.8.2 in GHDL~\cite{ghdl} simulation: RV32IMC with
+the fast (DSP) multiplier, barrel shifter, instruction and data caches, single core, 100\,MHz.
+Cycles come from \texttt{mcycle}. The benchmark pushes 160 sample periods of 8 channels with both
+windows open, the steady operation at 60 reports/s. The baseline is straightforward C at
+\texttt{-O2} with the delay line in RAM and 64-bit accumulators, which gives exactly the unit's
+results. A 32-bit version would be faster but not equivalent: $S_1$ needs up to 38 bits at $N=80$,
+and scaling the products down breaks the exact cancellation the recursion relies on.
+
+\subsection{Performance}
+The update costs \textbf{28.5 cycles per channel-sample with Xphasor against 297.4} for the
+baseline, 10.4$\times$ fewer (Table~\ref{tab:perf}). The 28.5 cycles include the sample load, the
+instruction, the loop and one eighth of a \insn{phs.tick}. One report for 8 channels, with all reads
+and the integer chain, takes 24,035 cycles. For an 8-channel PMU at 4,800 samples/s and 60
+reports/s on a 100\,MHz core, the processor load falls from 12.9\,\% to 2.5\,\%, 5.1$\times$
+overall (Fig.~\ref{fig:load}). Once the per-sample work is in the unit, the report chain is most of
+what remains; it is ordinary software at the report rate and can be optimized separately.
+
+\begin{table}[t]
+\caption{Cycles on the NEORV32 (8 channels, both windows open)}
+\label{tab:perf}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Implementation & Cycles (1,280 updates) & Per channel-sample \\
+\midrule
+C, 64-bit accumulators & 380,786 & 297.4 \\
+\textbf{Xphasor} & \textbf{36,493} & \textbf{28.5} \\
+\midrule
+Report, 8 channels & \multicolumn{2}{r}{24,035 (integer chain, both cases)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_load.pdf}
+\caption{Processor cycles per second for an 8-channel PMU (4,800 samples/s, 60 reports/s).}
+\label{fig:load}
+\end{figure}
+
+\subsection{Area and timing}
+We synthesized with GHDL, Yosys~\cite{yosys} and nextpnr~\cite{nextpnr} for an LFE5U-45F
+(CABGA381, speed grade 6) at a 100\,MHz target with three placement seeds. The SoC is the same in
+every variant: RV32IMC with the fast multiplier, 16\,KB IMEM, 8\,KB DMEM, two UARTs, GPIO, SPI,
+CLINT, watchdog and bootloader (Table~\ref{tab:area}). Xphasor adds 1,063 LUT4, 175 carry cells,
+893 flip-flops, 72 LUT-RAM cells, two block RAMs (delay line and ROM) and two DSPs; the SoC goes
+from 11.7\,\% to 16.0\,\% of the device's logic cells. Alone, the unit closes at 94--96\,MHz. In
+the SoC the critical path is the NEORV32's own multiplier in all three seeds; the 2--9\,MHz loss
+against the base is of the same kind as the loss caused by NEORV32's example CFU. A first version
+fed the ROM output straight into the multipliers and closed at 71--75\,MHz alone; one register
+between them fixed it without changing the latency.
+
+\begin{table}[t]
+\caption{ECP5 LFE5U-45F, NEORV32 v1.13.8.2 SoC}
+\label{tab:area}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+Variant & LUT4 & CCU2C & FF & EBR & DSP & Fmax, 3 seeds (MHz) \\
+\midrule
+Base (no CFU) & 3,782 & 414 & 1,853 & 14 & 4 & 82.7 / 82.0 / 81.1 \\
+Example CFU & 4,215 & 510 & 2,145 & 14 & 4 & 70.0 / 79.4 / 78.2 \\
+\textbf{Xphasor} & \textbf{4,845} & \textbf{589} & \textbf{2,746} & \textbf{16} & \textbf{6} & 74.1 / 75.6 / 79.3 \\
+\midrule
+Unit alone & 1,303 & 175 & 859 & 2 & 2 & 95.7 / 95.6 / 93.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------------------------------------
+\section{Limitations}
+All results come from simulation and synthesis; we have not measured an FPGA board, a real ADC or a
+GNSS-disciplined sample clock, and the quality study uses ideal signals. Passing the P-class tests
+in simulation is not certification. We read the 2011 text of the standard directly; the 2018 values
+that differ from it are taken from published work that tests against the 2018 edition~\cite{macii},
+and the standard is under revision. The study covers 60\,Hz and 60 reports/s; the M class,
+out-of-band interference, other reporting rates in the study, 50\,Hz systems and harmonic phasors
+are not covered. The cycle counts belong to one processor configuration with a fast multiplier; a
+serial multiplier would slow the baseline further, which we did not measure. Finally, our
+literature search was not exhaustive. We claim only that we did not find an equivalent
+instruction-set interface.
+
+% ------------------------------------------------------------------------------------------------
+\section{Artifact Availability}
+The Xphasor package (version 0.1.0) contains the specification, the portable VHDL core, the
+NEORV32 adapter and drop-ins, the testbenches and vectors, the golden model and the Python report
+chain, the C header and model, the demo and the NEORV32 firmware with the baseline, the quality
+study, and the synthesis scripts with the SoC wrapper. It is distributed through the ExtenSilica
+registry of RISC-V extension packages~\cite{extensilica} under the Apache-2.0 license. The raw
+outputs and the scripts that produce every table and figure in this paper are included in the
+package and in the source files of this preprint.
+
+\begin{flushleft}
+\footnotesize
+Registry entry (xphasor 0.1.0): \textbf{[URL to be inserted]}\\
+Archived artifacts (Zenodo): \textbf{[DOI to be inserted]}
+\end{flushleft}
+
+% ------------------------------------------------------------------------------------------------
+\section{Conclusion}
+Xphasor moves the per-sample work of a PMU into one scalar RISC-V instruction per channel-sample,
+with exact integer semantics that make a window of its output the P-class reference filter. On the
+NEORV32 it cuts that work by 10.4$\times$ and the load of an 8-channel PMU from 12.9\,\% to 2.5\,\%
+of a 100\,MHz core, for 1,063 LUT4, two block RAMs and two DSPs, without becoming the critical path.
+Future work includes measurements on an FPGA board with a real front end and GNSS clock, harmonic
+phasors from the same twiddle ROM, an M-class variant, and a faster report chain.
+
+% ------------------------------------------------------------------------------------------------
+\section*{Funding and Competing Interests}
+\emph{Funding.} This research was conducted independently by the author.
+
+\emph{Competing interests.} The author is the founder of ExtenSilica, which operates the
+registry through which the Xphasor package is distributed. The author declares no other
+competing interests related to this work.
+
+\section*{Acknowledgment}
+Generative AI (Claude, Anthropic) was used to assist with RTL and software implementation,
+simulation scripting and manuscript drafting. The author directed the work, verified the results
+and takes full responsibility for the content.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

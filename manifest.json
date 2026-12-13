@@ -1,0 +1,66 @@
+{
+  "name": "xphasor",
+  "version": "0.1.0",
+  "description": "Synchrophasor (PMU) front-end instructions: exact integer sliding DFT and the IEC/IEEE 60255-118-1 P-class reference filter per channel and sample, with a portable VHDL core, NEORV32 integration and an integer report chain",
+  "author": "ExtenSilica",
+  "isa": "RV32I",
+  "entry": "sh sim/run.sh",
+  "testEntry": "sh tests/run.sh",
+  "execution": {
+    "entry": "sh sim/run.sh",
+    "env": {},
+    "testEntry": "sh tests/run.sh"
+  },
+  "dependencies": {
+    "tools": []
+  },
+  "resolution": {
+    "mode": "host-dependent"
+  },
+  "toolchain": {
+    "external": true,
+    "root": "toolchain",
+    "triple": "riscv64-unknown-elf",
+    "version": "13.2.0"
+  },
+  "targets": {
+    "neorv32": {
+      "rtl": "rtl/neorv32/neorv32_cpu_alu_cfu.vhd",
+      "isa": "rv32i",
+      "status": "working",
+      "notes": "Drop-in NEORV32 CFU for v1.13.8.2+ (rtl/neorv32/legacy/ for older versions), NS = 80, NCH = 8; verified in GHDL on v1.13.8.2, see examples/neorv32"
+    },
+    "portable": {
+      "rtl": "rtl/xphasor_core.vhd",
+      "isa": "rv32i",
+      "status": "working",
+      "notes": "SoC-independent core: start/funct3/rs1/rs2 -> result/valid, 5-cycle latency, generics NS and NCH"
+    }
+  },
+  "keywords": [
+    "risc-v",
+    "extension",
+    "pmu",
+    "synchrophasor",
+    "phasor",
+    "power-grid",
+    "iec-60255-118-1",
+    "c37.118",
+    "sliding-dft",
+    "neorv32",
+    "vhdl",
+    "fpga",
+    "xphasor"
+  ],
+  "license": "Apache-2.0",
+  "repository": "https://github.com/ExtenSilica/xphasor",
+  "homepage": null,
+  "standardStatus": "custom",
+  "authority": "ExtenSilica",
+  "payloadHash": "",
+  "checksums": {
+    "payload": "sha256:58a8f84e9818ef12b267bfedc01f6a98a614271911580b27f4f6bb0ed589890f",
+    "archive": ""
+  },
+  "payloadSize": 0
+}

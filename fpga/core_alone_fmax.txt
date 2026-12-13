@@ -1,0 +1,3 @@
+Warning: Max frequency for clock '$glbnet$clk_i$TRELLIS_IO_IN': 95.66 MHz (FAIL at 100.00 MHz)
+Warning: Max frequency for clock '$glbnet$clk_i$TRELLIS_IO_IN': 95.62 MHz (FAIL at 100.00 MHz)
+Warning: Max frequency for clock '$glbnet$clk_i$TRELLIS_IO_IN': 93.56 MHz (FAIL at 100.00 MHz)

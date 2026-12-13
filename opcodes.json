@@ -1,0 +1,45 @@
+{
+  "extension": "Xphasor",
+  "version": "0.1.0",
+  "parameters": [
+    {"name": "NS", "range": "2..256", "default": 80, "meaning": "samples per nominal cycle"},
+    {"name": "NCH", "range": "1, 2, 4, 8, 16", "default": 8, "meaning": "channels"}
+  ],
+  "state": [
+    {"name": "m", "width": "ceil(log2 NS)", "reset": "0", "access": "phs.tick / phs.sync / phs.rd info"},
+    {"name": "fill", "width": "ceil(log2 NS)+1", "reset": "0", "access": "phs.rd info bit 31 (fill == NS)"},
+    {"name": "gates", "width": 2, "reset": "0", "access": "phs.tick"},
+    {"name": "ring", "width": "NCH x NS x 16", "reset": "reads as zeros until refilled", "access": "phs.push"},
+    {"name": "S1, A, B", "width": "NCH x 3 x 2 x 48", "reset": "0", "access": "phs.push / phs.tick / phs.rd"}
+  ],
+  "reserved": [
+    {
+      "opcode": "custom-0",
+      "funct7": "0b0000010",
+      "funct3": ["0b100", "0b101", "0b110", "0b111"],
+      "behaviour": "illegal instruction (NEORV32: after the CFU timeout)"
+    }
+  ],
+  "instructions": [
+    {
+      "format": "R", "funct3": "0b000", "funct7": "0b0000010", "mnemonic": "phs.push", "opcode": "custom-0",
+      "operands": ["rd", "rs1", "rs2"],
+      "summary": "Sample rs1[15:0] of channel rs2 mod NCH: old = delay line at the phase index (0 during fill), S1 += (x - old) * T[m] (exact sliding DFT, 48-bit), A += S1 if gate A, B += S1 if gate B; rd = sext(old)."
+    },
+    {
+      "format": "R", "funct3": "0b001", "funct7": "0b0000010", "mnemonic": "phs.tick", "opcode": "custom-0",
+      "operands": ["rd", "rs1"],
+      "summary": "End of sample period: m = (m+1) mod NS, fill = min(fill+1, NS), gates = rs1[1:0], rs1[2] clears A and rs1[3] clears B of all channels; rd = new m. rs2 ignored."
+    },
+    {
+      "format": "R", "funct3": "0b010", "funct7": "0b0000010", "mnemonic": "phs.rd", "opcode": "custom-0",
+      "operands": ["rd", "rs1", "rs2"],
+      "summary": "Read channel rs2 mod NCH: rs1[2:1] selects S1/A/B/info, rs1[0] imaginary, rs1[3] high word (sext bits 47:32); info = NS | NCH << 16 | ready << 31, or m when rs1[0] = 1."
+    },
+    {
+      "format": "R", "funct3": "0b011", "funct7": "0b0000010", "mnemonic": "phs.sync", "opcode": "custom-0",
+      "operands": ["rd", "rs1"],
+      "summary": "m = rs1 if rs1 < NS else 0; fill = 0, gates = 0, S1/A/B = 0 for all channels (delay line reads as zeros until refilled); rd = previous m. Issue at the PPS edge. rs2 ignored."
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+Xphasor demo: NS=80, 4 channels, 59.8 Hz, 30 reports/s, 0.2 s
+t_us=66666 ch0 mag_ppm=494953 ang_udeg=-4799971 df_uhz=-199994 rocof_uhz_s=0
+t_us=66666 ch1 mag_ppm=494952 ang_udeg=-124800148 df_uhz=-200022 rocof_uhz_s=0
+t_us=66666 ch2 mag_ppm=494953 ang_udeg=115199976 df_uhz=-200016 rocof_uhz_s=0
+t_us=66666 ch3 mag_ppm=70712 ang_udeg=-34799180 df_uhz=-199926 rocof_uhz_s=0
+reports=5 checksum=ec359a37

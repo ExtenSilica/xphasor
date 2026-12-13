@@ -1,0 +1,4 @@
+variant      LUT4   CCU2C      FF  DP16KD  MULT18  Fmax MHz per seed
+base         3782     414    1853      14       4  82.69 81.96 81.14 
+stock        4215     510    2145      14       4  70.01 79.38 78.16 
+xphasor      4845     589    2746      16       6  74.12 75.58 79.34 

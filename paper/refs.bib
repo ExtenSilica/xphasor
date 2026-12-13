@@ -1,0 +1,143 @@
+@manual{iec60255,
+  title        = {{IEC/IEEE} 60255-118-1:2018 -- Measuring Relays and Protection Equipment -- Part 118-1: Synchrophasor for Power Systems -- Measurements},
+  organization = {IEC and IEEE},
+  year         = {2018}
+}
+
+@manual{c37118_2011,
+  title        = {{IEEE} Std {C37.118.1-2011}: {IEEE} Standard for Synchrophasor Measurements for Power Systems},
+  organization = {IEEE},
+  year         = {2011},
+  note         = {Amended by IEEE Std C37.118.1a-2014}
+}
+
+@article{duda,
+  author  = {Duda, Krzysztof},
+  title   = {Accurate, Guaranteed Stable, Sliding Discrete {Fourier} Transform},
+  journal = {IEEE Signal Processing Magazine},
+  volume  = {27},
+  number  = {6},
+  pages   = {124--127},
+  year    = {2010}
+}
+
+@article{jacobsen,
+  author  = {Jacobsen, Eric and Lyons, Richard},
+  title   = {The Sliding {DFT}},
+  journal = {IEEE Signal Processing Magazine},
+  volume  = {20},
+  number  = {2},
+  pages   = {74--80},
+  year    = {2003}
+}
+
+@article{romano_fpga,
+  author  = {Romano, Paolo and Paolone, Mario},
+  title   = {Enhanced Interpolated-{DFT} for Synchrophasor Estimation in {FPGAs}: Theory, Implementation, and Validation of a {PMU} Prototype},
+  journal = {IEEE Transactions on Instrumentation and Measurement},
+  volume  = {63},
+  number  = {12},
+  pages   = {2824--2836},
+  year    = {2014},
+  doi     = {10.1109/TIM.2014.2321463}
+}
+
+@inproceedings{romano_msdft,
+  author    = {Romano, Paolo and Paolone, Mario},
+  title     = {An Enhanced Interpolated-Modulated Sliding {DFT} for High Reporting Rate {PMUs}},
+  booktitle = {IEEE International Workshop on Applied Measurements for Power Systems (AMPS)},
+  year      = {2014}
+}
+
+@article{diq,
+  author  = {Garc{\'\i}a-Veloso, C{\'e}sar and Paolone, Mario and Maza-Ortega, Jos{\'e} Mar{\'\i}a},
+  title   = {Computationally Efficient Synchrophasor Estimation: Delayed In-Quadrature Interpolated {DFT}},
+  journal = {IEEE Transactions on Instrumentation and Measurement},
+  volume  = {73},
+  pages   = {9000516},
+  year    = {2024},
+  doi     = {10.1109/TIM.2023.3338668}
+}
+
+@article{diq_proto,
+  author  = {Garc{\'\i}a-Veloso, C{\'e}sar and Paolone, Mario and Maza-Ortega, Jos{\'e} Mar{\'\i}a and others},
+  title   = {Implementation and Validation of a Dual {P}- and {M}-Class Compliant {PMU} Prototype Based on the Delayed In-Quadrature Interpolated {DFT}},
+  journal = {Electric Power Systems Research},
+  year    = {2024},
+  doi     = {10.1016/j.epsr.2024.110777}
+}
+
+@article{macii,
+  author  = {Macii, David and Bashian, Amir and Shan, Xuansheng and Fontanelli, Daniele and Wen, He and Petri, Dario},
+  title   = {Single-Cycle {P} Class Phasor Estimation Based on Harmonics Whitening and Off-Nominal Frequency Offset Adjustment},
+  journal = {Electric Power Systems Research},
+  volume  = {229},
+  pages   = {110119},
+  year    = {2024},
+  doi     = {10.1016/j.epsr.2024.110119}
+}
+
+@article{openpmu,
+  author  = {Laverty, David M. and Best, Robert J. and Brogan, Paul and Al Khatib, Iyad and Vanfretti, Luigi and Morrow, D. John},
+  title   = {The {OpenPMU} Platform for Open-Source Phasor Measurements},
+  journal = {IEEE Transactions on Instrumentation and Measurement},
+  volume  = {62},
+  number  = {4},
+  pages   = {701--709},
+  year    = {2013},
+  doi     = {10.1109/TIM.2013.2240920}
+}
+
+@misc{medfasee,
+  author       = {Zimath, Sergio and Decker, Ildemar},
+  title        = {Analysis of Events using Phasor Measurement: The Experience of the {MedFasee} Project},
+  howpublished = {NASPI Meeting, Chattanooga, TN},
+  year         = {2009},
+  url          = {https://naspi.org/sites/default/files/2016-10/zimath_reason_analysis_events_20091008.pdf}
+}
+
+@manual{riscv_unpriv,
+  title        = {The {RISC-V} Instruction Set Manual, Volume {I}: Unprivileged Architecture},
+  organization = {RISC-V International},
+  year         = {2024},
+  note         = {Version 20240411},
+  url          = {https://riscv.org/specifications/ratified/}
+}
+
+@misc{extensilica,
+  author       = {{ExtenSilica}},
+  title        = {{ExtenSilica}: Registry of {RISC-V} Extension Packages},
+  year         = {2026},
+  url          = {https://extensilica.com}
+}
+
+@misc{neorv32,
+  author       = {Nolting, Stephan},
+  title        = {The {NEORV32} {RISC-V} Processor},
+  year         = {2026},
+  note         = {Version 1.13.8.2 used in this work},
+  url          = {https://github.com/stnolting/neorv32}
+}
+
+@misc{ghdl,
+  author       = {Gingold, Tristan and others},
+  title        = {{GHDL}: {VHDL} 2008/93/87 Simulator},
+  year         = {2024},
+  note         = {Version 4.1.0 used in this work},
+  url          = {https://github.com/ghdl/ghdl}
+}
+
+@inproceedings{yosys,
+  author       = {Wolf, Clifford and Glaser, Johann and Kepler, Johannes},
+  title        = {Yosys -- A Free {Verilog} Synthesis Suite},
+  booktitle    = {Austrochip},
+  year         = {2013}
+}
+
+@inproceedings{nextpnr,
+  author       = {Shah, David and Hung, Eddie and Wolf, Clifford and Bazanski, Serge and Gisselquist, Dan and Milanovic, Miodrag},
+  title        = {{Yosys+nextpnr}: An Open Source Framework from {Verilog} to Bitstream for Commercial {FPGAs}},
+  booktitle    = {IEEE International Symposium on Field-Programmable Custom Computing Machines (FCCM)},
+  pages        = {1--4},
+  year         = {2019}
+}

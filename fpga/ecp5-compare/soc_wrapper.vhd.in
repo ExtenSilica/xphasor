@@ -1,0 +1,72 @@
+-- SoC used to compare NEORV32 without a CFU, with the stock example CFU and with Xphasor
+-- (same configuration otherwise; Zbb stays off in every variant).
+-- Based on the architecture doc: RV32IMC, no caches, UART0/UART1, 16 GPIO in/out, SPI, CLINT, WDT, bootloader.
+library ieee;
+use ieee.std_logic_1164.all;
+library neorv32;
+use neorv32.neorv32_package.all;
+
+entity soc_wrapper is
+  port (
+    clk_i       : in  std_ulogic;
+    rstn_i      : in  std_ulogic;
+    uart0_txd_o : out std_ulogic;
+    uart0_rxd_i : in  std_ulogic;
+    uart1_txd_o : out std_ulogic;
+    uart1_rxd_i : in  std_ulogic;
+    gpio_o      : out std_ulogic_vector(15 downto 0);
+    gpio_i      : in  std_ulogic_vector(15 downto 0);
+    spi_clk_o   : out std_ulogic;
+    spi_dat_o   : out std_ulogic;
+    spi_dat_i   : in  std_ulogic;
+    spi_csn_o   : out std_ulogic
+  );
+end entity;
+
+architecture rtl of soc_wrapper is
+  signal gpio_out : std_ulogic_vector(31 downto 0);
+  signal spi_csn  : std_ulogic_vector(7 downto 0);
+begin
+  neorv32_top_inst: neorv32_top
+  generic map (
+    CLOCK_FREQUENCY  => 50_000_000,
+    BOOT_MODE_SELECT => 0,
+    RISCV_ISA_C      => true,
+    RISCV_ISA_M      => true,
+    RISCV_ISA_Zicntr => true,
+    RISCV_ISA_Zbb    => @ZBB@,
+    RISCV_ISA_Xcfu   => @XCFU@,
+    CPU_FAST_MUL_EN  => true,
+    CPU_FAST_SHIFT_EN => true,
+    IMEM_EN          => true,
+    IMEM_SIZE        => 16*1024,
+    DMEM_EN          => true,
+    DMEM_SIZE        => 8*1024,
+    IO_CLINT_EN      => true,
+    IO_UART0_EN      => true,
+    IO_UART0_RX_FIFO => 32,
+    IO_UART0_TX_FIFO => 32,
+    IO_UART1_EN      => true,
+    IO_UART1_RX_FIFO => 32,
+    IO_UART1_TX_FIFO => 32,
+    IO_GPIO_NUM      => 16,
+    IO_SPI_EN        => true,
+    IO_WDT_EN        => true
+  )
+  port map (
+    clk_i       => clk_i,
+    rstn_i      => rstn_i,
+    uart0_txd_o => uart0_txd_o,
+    uart0_rxd_i => uart0_rxd_i,
+    uart1_txd_o => uart1_txd_o,
+    uart1_rxd_i => uart1_rxd_i,
+    gpio_o      => gpio_out,
+    gpio_i      => x"0000" & gpio_i,
+    spi_clk_o   => spi_clk_o,
+    spi_dat_o   => spi_dat_o,
+    spi_dat_i   => spi_dat_i,
+    spi_csn_o   => spi_csn
+  );
+  gpio_o    <= gpio_out(15 downto 0);
+  spi_csn_o <= spi_csn(0);
+end architecture;
