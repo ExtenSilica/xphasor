@@ -7,6 +7,8 @@ reporting rate and computes magnitude, angle, frequency and ROCOF in integers.
 
 **ISA:** RV32I or later · **Standard status:** custom · **Opcode:** CUSTOM-0, `funct7 = 0000010` · **License:** Apache-2.0
 
+**DOI:** [10.5281/zenodo.25167803](https://doi.org/10.5281/zenodo.25167803) · **Paper:** [10.5281/zenodo.25168373](https://doi.org/10.5281/zenodo.25168373)
+
 | Mnemonic | funct3 | Operation |
 | --- | --- | --- |
 | `phs.push rd, rs1, rs2` | 000 | sample of channel `rs2`: delay line, exact sliding DFT (S1), window sums A and B; returns the sample leaving the window |
