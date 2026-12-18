@@ -7,7 +7,7 @@ reporting rate and computes magnitude, angle, frequency and ROCOF in integers.
 
 **ISA:** RV32I or later · **Standard status:** custom · **Opcode:** CUSTOM-0, `funct7 = 0000010` · **License:** Apache-2.0
 
-**DOI:** [10.5281/zenodo.25167803](https://doi.org/10.5281/zenodo.25167803) · **Paper:** [10.5281/zenodo.25168373](https://doi.org/10.5281/zenodo.25168373)
+**DOI:** [10.5281/zenodo.25167803](https://doi.org/10.5281/zenodo.25167803) · **Paper:** [10.5281/zenodo.25400616](https://doi.org/10.5281/zenodo.25400616)
 
 | Mnemonic | funct3 | Operation |
 | --- | --- | --- |
@@ -27,13 +27,12 @@ Resumo em português: [`docs/LEIAME.md`](docs/LEIAME.md).
   The tightest margins are dynamic and come from report-rate differencing in software: ROCOF
   step response 3.8 cycles (limit 4.0), frequency error in a ±1 Hz/s ramp 0.0084 Hz (limit
   0.01). Simulation, with ideal 16-bit samples. ([`docs/quality.md`](docs/quality.md))
-- **Speed.** On the NEORV32, the per-sample work costs **28.5 cycles per channel-sample against
-  297.4** for straightforward C with 64-bit accumulators: **10.4× faster (90.4 % fewer cycles)**.
-  For a whole 8-channel PMU at 4,800 samples/s and 60 reports/s on a 100 MHz core, CPU load
-  drops from 12.9 % to 2.5 % (5.1×). ([`docs/benchmarks.md`](docs/benchmarks.md))
-- **Cost.** Inside a full NEORV32 SoC on a Lattice ECP5: **+1,063 LUT4, +893 flip-flops, 2 block
-  RAMs, 2 DSPs**. The unit alone closes at 94–96 MHz and is never the critical path of the SoC.
-  ([`docs/synthesis.md`](docs/synthesis.md))
+- **Speed.** **4.8× faster** in time (ExtenSilica server, NEORV32 v1.13.8.2, ECP5 LFE5U-45F, five place-and-route seeds). One call
+  over 8 channels and 160 sample periods takes 355,623 cycles in C with 64-bit accumulators and
+  72,834 cycles with the extension, both with an empty call of 34 cycles. At the median Fmax of
+  each core that is 4,368.952 µs against 912.395 µs.
+- **Cost.** Inside the same SoC: **+988 LUT4, +893 flip-flops, 2 block RAMs, 2 multipliers**.
+  Median Fmax goes from 81.39 to 79.79 MHz, inside the spread between seeds.
 - **Agreement.** The RTL inside the complete NEORV32, the C software model and the Python model
   used by the study print the same reports, bit for bit.
 

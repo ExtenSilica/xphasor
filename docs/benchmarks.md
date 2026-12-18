@@ -41,7 +41,8 @@ the recursion relies on (it drifts). We did not measure it.
 | sw | 380,786 | 297.4 |
 | **xphs** | **36,493** | **28.5** |
 
-**10.4× faster (90.4 % fewer cycles) in the per-sample loop.** The 28.5 cycles include the
+These counts time only the per-sample loop. The gain of a whole call, measured on the ExtenSilica
+server, is 4.8× in time (see the README). The 28.5 cycles include the
 load of the sample, the instruction (5-cycle latency in the unit), the loop and one eighth of a
 `phs.tick`. The scope study predicted 29.1–32.5 cycles from a stand-in instruction (on the dual-core
 configuration); the real one came in at 28.5.

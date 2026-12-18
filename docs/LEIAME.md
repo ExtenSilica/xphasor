@@ -39,8 +39,9 @@ Todas são do tipo R, com opcode CUSTOM-0 e `funct7 = 0000010`.
   relatórios no software: resposta do ROCOF ao degrau em 3,8 ciclos (limite 4,0) e erro de
   frequência na rampa de 0,0084 Hz (limite 0,01). Os sinais são ideais, com 16 bits.
 - **Velocidade (NEORV32 completo em simulação, `benchmarks.md`):** **28,5 ciclos por
-  canal-amostra contra 297,4** em C direto com acumuladores de 64 bits. São **10,4 vezes mais
-  rápido, com 90,4 % menos ciclos**. Para uma PMU de 8 canais, 4.800 amostras/s e 60 relatórios/s
+  canal-amostra contra 297,4** em C direto com acumuladores de 64 bits. Essa conta
+  mede só o laço por amostra. A chamada inteira, medida no servidor da ExtenSilica, fica **4,8
+  vezes mais rápida** em tempo. Para uma PMU de 8 canais, 4.800 amostras/s e 60 relatórios/s
   num núcleo de 100 MHz, a carga da CPU cai de 12,9 % para 2,5 % (5,1 vezes).
 - **Custo em hardware (ECP5, `synthesis.md`):** dentro do NEORV32 completo, **+1.063 LUT4, +893
   flip-flops, 2 blocos de RAM e 2 DSPs**. A unidade sozinha chega a 94–96 MHz. Em nenhuma das três
