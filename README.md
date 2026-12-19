@@ -27,10 +27,12 @@ Resumo em português: [`docs/LEIAME.md`](docs/LEIAME.md).
   The tightest margins are dynamic and come from report-rate differencing in software: ROCOF
   step response 3.8 cycles (limit 4.0), frequency error in a ±1 Hz/s ramp 0.0084 Hz (limit
   0.01). Simulation, with ideal 16-bit samples. ([`docs/quality.md`](docs/quality.md))
-- **Speed.** **4.8× faster** in time (ExtenSilica server, NEORV32 v1.13.8.2, ECP5 LFE5U-45F, five place-and-route seeds). One call
-  over 8 channels and 160 sample periods takes 355,623 cycles in C with 64-bit accumulators and
-  72,834 cycles with the extension, both with an empty call of 34 cycles. At the median Fmax of
-  each core that is 4,368.952 µs against 912.395 µs.
+- **Speed.** **2.2× faster** in time than the fastest software we know (ExtenSilica server, NEORV32 v1.13.8.2, ECP5 LFE5U-45F, five place-and-route seeds).
+  Over 8 channels and 160 sample periods, a folded DFT of the whole block in C takes 46,024 cycles
+  and the extension takes 20,481, both with an empty call of 34 cycles. At the median Fmax of each
+  core that is 565.057 µs against 256.260 µs. The software has no tables besides 320 bytes of DFT
+  coefficients, but it needs the block in memory; the extension takes the samples as they arrive.
+  Both sides are in [`examples/server/`](examples/server/). Earlier versions of this page showed 4.8×. That comparison used software that was not the fastest one we know; the erratum is on the [extension page](https://extensilica.com/package/xphasor).
 - **Cost.** Inside the same SoC: **+988 LUT4, +893 flip-flops, 2 block RAMs, 2 multipliers**.
   Median Fmax goes from 81.39 to 79.79 MHz, inside the spread between seeds.
 - **Agreement.** The RTL inside the complete NEORV32, the C software model and the Python model
