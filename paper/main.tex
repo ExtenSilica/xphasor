@@ -4,10 +4,11 @@
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{listings}
+\lstset{showstringspaces=false,basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,frame=none,xleftmargin=0.5em,aboveskip=3pt,belowskip=3pt}
 \usepackage{xcolor}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,calc,fit}
-\usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 \usepackage{cite}
 
@@ -36,13 +37,15 @@ table, an exact integer sliding DFT, and two window sums that together form the 
 filter of IEC/IEEE 60255-118-1 with a quarter-cycle ripple cancellation. The signal processing
 is not new: the filter is the standard's, the sliding DFT is the modulated sliding DFT, and the
 quarter-cycle cancellation has been published. The contribution is the instruction-set interface,
-its exact integer semantics and their evaluation. On the full NEORV32 processor, the update costs
-28.5 cycles per channel-sample against 297.4 for straightforward C, 10.4$\times$ less; an
-8-channel PMU at 4,800 samples/s and 60 reports/s drops from 12.9\,\% to 2.5\,\% of a 100\,MHz
-core. In bit-exact simulation with the firmware's integer report chain, every P-class test we ran
-passes, with steady-state total vector error below 0.002\,\%. In a complete NEORV32 SoC on a
-Lattice ECP5 the unit adds 1,063 LUT4, two block RAMs and two DSP blocks and is not on the
-critical path. All RTL, models, tests, firmware and scripts are released as an open package.
+its exact integer semantics and their evaluation. On the lean NEORV32 v1.13.8.2, one call of 160 samples on 8 channels (1{,}280 updates) costs
+72{,}834 cycles and 912.395\,$\mu$s with Xphasor, against 355{,}623 cycles and 4{,}368.952\,$\mu$s
+for the C reference: 4.9$\times$ fewer cycles and 4.8$\times$ less time. At 4{,}800 samples/s that
+front end is 13.1\,\% of the core without the unit and 2.7\,\% of the core with it, each at its
+own median Fmax. In bit-exact simulation, every P-class test we ran passes, with steady-state
+total vector error below 0.002\,\%. On an ECP5-45k the unit adds 988 LUT4, 893 flip-flops, two
+block RAMs and two DSP blocks. Five seeds give a median Fmax of 79.79\,MHz (75.05--81.06) against
+81.39\,MHz (73.78--81.91) without the unit. All RTL, models, tests and firmware are released as
+an open package.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -101,7 +104,7 @@ classic form rotates the accumulator every sample and is marginally stable in fi
 The modulated sliding DFT folds the rotation into the twiddle index, so the accumulator is only
 added to and subtracted from~\cite{duda}. PMU algorithms built on DFTs are numerous. Romano and
 Paolone implemented an enhanced interpolated DFT in an FPGA PMU~\cite{romano_fpga} and used the
-modulated sliding DFT for high reporting rates~\cite{romano_msdft}. García-Veloso et al.\ cancel
+modulated sliding DFT for high reporting rates~\cite{romano_msdft}. Garc\'{\i}a-Veloso et al.\ cancel
 the negative-frequency image of the fundamental with a signal delayed by a quarter period, the
 delayed in-quadrature interpolated DFT~\cite{diq}, and validated it in a prototype that meets
 both classes~\cite{diq_proto}.
@@ -333,79 +336,47 @@ Ramp $\pm1$\,Hz/s & 0.017 (1) & 0.0084 (0.01) & 0.046 (0.1) \\
 \label{sec:eval}
 
 \subsection{Setup}
-The firmware runs on the complete NEORV32 v1.13.8.2 in GHDL~\cite{ghdl} simulation: RV32IMC with
-the fast (DSP) multiplier, barrel shifter, instruction and data caches, single core, 100\,MHz.
-Cycles come from \texttt{mcycle}. The benchmark pushes 160 sample periods of 8 channels with both
-windows open, the steady operation at 60 reports/s. The baseline is straightforward C at
-\texttt{-O2} with the delay line in RAM and 64-bit accumulators, which gives exactly the unit's
-results. A 32-bit version would be faster but not equivalent: $S_1$ needs up to 38 bits at $N=80$,
-and scaling the products down breaks the exact cancellation the recursion relies on.
+Both functions run in one binary on the lean core: RV32IMC, the CFU enabled, the fast shifter on, Zbb off, caches off. The toolchain is the pinned set in Section~\ref{sec:artifacts}. The reference is the C loop with 64-bit accumulators. The extension is \insn{phs.push} per channel and \insn{phs.tick} per sample, after \insn{phs.sync}. The call covers 160 samples, two nominal cycles at $N=80$, on 8 channels, and then stores the eight results. It is not the inner sample loop alone, and it does not include the integer report chain. Every measured function and the measurement window start on a 4-byte boundary, because on this core the position of the code changes the count. An empty call costs 34 cycles. The reference time divides the remaining cycles by the median Fmax of the SoC without the CFU; the extension time uses the SoC with the CFU.
 
 \subsection{Performance}
-The update costs \textbf{28.5 cycles per channel-sample with Xphasor against 297.4} for the
-baseline, 10.4$\times$ fewer (Table~\ref{tab:perf}). The 28.5 cycles include the sample load, the
-instruction, the loop and one eighth of a \insn{phs.tick}. One report for 8 channels, with all reads
-and the integer chain, takes 24,035 cycles. For an 8-channel PMU at 4,800 samples/s and 60
-reports/s on a 100\,MHz core, the processor load falls from 12.9\,\% to 2.5\,\%, 5.1$\times$
-overall (Fig.~\ref{fig:load}). Once the per-sample work is in the unit, the report chain is most of
-what remains; it is ordinary software at the report rate and can be optimized separately.
+Table~\ref{tab:perf} gives the call. After the empty call the ratio is $355{,}589/72{,}800 = 4.88$ in cycles and $4{,}368.952/912.395 = 4.79$ in time. Dividing the same net cycles by the 1{,}280 updates gives 277.8 and 56.9 cycles per update. That average includes clearing the delay line and storing the results, so it is not an instruction latency.
+
+At 4{,}800 samples/s the 160 samples last 33.3\,ms, and the front end is called 30 times a second. The platform times then occupy $30 \times 4{,}368.952\,\mu\mathrm{s} = 13.1\,\%$ of the core without the unit and $30 \times 912.395\,\mu\mathrm{s} = 2.7\,\%$ of the core with it.
 
 \begin{table}[t]
-\caption{Cycles on the NEORV32 (8 channels, both windows open)}
+\caption{One call, 8 channels, 160 samples, both windows}
 \label{tab:perf}
 \centering
 \footnotesize
 \begin{tabular}{@{}lrr@{}}
 \toprule
-Implementation & Cycles (1,280 updates) & Per channel-sample \\
+Implementation & Cycles & Time ($\mu$s) \\
 \midrule
-C, 64-bit accumulators & 380,786 & 297.4 \\
-\textbf{Xphasor} & \textbf{36,493} & \textbf{28.5} \\
-\midrule
-Report, 8 channels & \multicolumn{2}{r}{24,035 (integer chain, both cases)} \\
+C, 64-bit accumulators & 355{,}623 & 4{,}368.952 \\
+\textbf{Xphasor} & \textbf{72{,}834} & \textbf{912.395} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{fig_load.pdf}
-\caption{Processor cycles per second for an 8-channel PMU (4,800 samples/s, 60 reports/s).}
-\label{fig:load}
-\end{figure}
-
 \subsection{Area and timing}
-We synthesized with GHDL, Yosys~\cite{yosys} and nextpnr~\cite{nextpnr} for an LFE5U-45F
-(CABGA381, speed grade 6) at a 100\,MHz target with three placement seeds. The SoC is the same in
-every variant: RV32IMC with the fast multiplier, 16\,KB IMEM, 8\,KB DMEM, two UARTs, GPIO, SPI,
-CLINT, watchdog and bootloader (Table~\ref{tab:area}). Xphasor adds 1,063 LUT4, 175 carry cells,
-893 flip-flops, 72 LUT-RAM cells, two block RAMs (delay line and ROM) and two DSPs; the SoC goes
-from 11.7\,\% to 16.0\,\% of the device's logic cells. Alone, the unit closes at 94--96\,MHz. In
-the SoC the critical path is the NEORV32's own multiplier in all three seeds; the 2--9\,MHz loss
-against the base is of the same kind as the loss caused by NEORV32's example CFU. A first version
-fed the ROM output straight into the multipliers and closed at 71--75\,MHz alone; one register
-between them fixed it without changing the latency.
+Table~\ref{tab:area} is the lean SoC. Xphasor adds 988 LUT4, 893 flip-flops, two block RAMs and two DSP blocks. The median Fmax falls from 81.39\,MHz to 79.79\,MHz. The five seeds of the base already span 8.13\,MHz, more than that 1.60\,MHz gap, so the ranges overlap and the flow does not isolate a critical-path change.
 
 \begin{table}[t]
-\caption{ECP5 LFE5U-45F, NEORV32 v1.13.8.2 SoC}
+\caption{Lean NEORV32 SoC on an ECP5-45k, five seeds}
 \label{tab:area}
 \centering
 \footnotesize
-\setlength{\tabcolsep}{2.6pt}
-\begin{tabular}{@{}lrrrrrl@{}}
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-Variant & LUT4 & CCU2C & FF & EBR & DSP & Fmax, 3 seeds (MHz) \\
+Variant & LUT4 & FF & EBR & DSP & Median & Range (MHz) \\
 \midrule
-Base (no CFU) & 3,782 & 414 & 1,853 & 14 & 4 & 82.7 / 82.0 / 81.1 \\
-Example CFU & 4,215 & 510 & 2,145 & 14 & 4 & 70.0 / 79.4 / 78.2 \\
-\textbf{Xphasor} & \textbf{4,845} & \textbf{589} & \textbf{2,746} & \textbf{16} & \textbf{6} & 74.1 / 75.6 / 79.3 \\
-\midrule
-Unit alone & 1,303 & 175 & 859 & 2 & 2 & 95.7 / 95.6 / 93.6 \\
+No extension & 3{,}233 & 1{,}504 & 12 & 4 & 81.39 & 73.78--81.91 \\
+\textbf{Xphasor} & \textbf{4{,}221} & \textbf{2{,}397} & \textbf{14} & \textbf{6} & \textbf{79.79} & \textbf{75.05--81.06} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-% ------------------------------------------------------------------------------------------------
 \section{Limitations}
 All results come from simulation and synthesis; we have not measured an FPGA board, a real ADC or a
 GNSS-disciplined sample clock, and the quality study uses ideal signals. Passing the P-class tests
@@ -413,37 +384,40 @@ in simulation is not certification. We read the 2011 text of the standard direct
 that differ from it are taken from published work that tests against the 2018 edition~\cite{macii},
 and the standard is under revision. The study covers 60\,Hz and 60 reports/s; the M class,
 out-of-band interference, other reporting rates in the study, 50\,Hz systems and harmonic phasors
-are not covered. The cycle counts belong to one processor configuration with a fast multiplier; a
-serial multiplier would slow the baseline further, which we did not measure. Finally, our
+are not covered. The cycle counts belong to the lean SoC without caches, with the fast multiplier and the fast
+shifter on and Zbb off. A serial multiplier would slow the baseline further, which we did not
+measure. The integer report chain was not part of the timed call. Finally, our
 literature search was not exhaustive. We claim only that we did not find an equivalent
 instruction-set interface.
 
 % ------------------------------------------------------------------------------------------------
-\section{Artifact Availability}
-The Xphasor package (version 0.1.0) contains the specification, the portable VHDL core, the
-NEORV32 adapter and drop-ins, the testbenches and vectors, the golden model and the Python report
-chain, the C header and model, the demo and the NEORV32 firmware with the baseline, the quality
-study, and the synthesis scripts with the SoC wrapper. It is distributed through the ExtenSilica
-registry of RISC-V extension packages~\cite{extensilica} under the Apache-2.0 license. The raw
-outputs and the scripts that produce every table and figure in this paper are included in the
-package and in the source files of this preprint.
+\section{How to reproduce}
+\label{sec:artifacts}
+The measurements in Section~\ref{sec:eval} are the record the ExtenSilica server keeps for this package, version 0.1.0, under the Apache-2.0 license.
 
-\begin{flushleft}
-\footnotesize
-Registry entry (xphasor 0.1.0): \textbf{[URL to be inserted]}\\
-Archived artifacts (Zenodo): \textbf{[DOI to be inserted]}
-\end{flushleft}
+\begin{itemize}
+\item Repository: \url{https://github.com/ExtenSilica/xphasor} (commit \texttt{2df8ee33658e13bde660832d5b312a944618d084}).
+\item Package page: \url{https://extensilica.com/package/xphasor}.
+\item Zenodo, version 0.1.0: \href{https://doi.org/10.5281/zenodo.25167803}{10.5281/zenodo.25167803}.
+\end{itemize}
 
-% ------------------------------------------------------------------------------------------------
+A public run from a machine with \texttt{xsil}~0.3.1 and an account on the site is:
+\begin{lstlisting}
+xsil login
+xsil try --extension xphasor prog.c
+\end{lstlisting}
+The client prints \texttt{https://extensilica.com/try/<id>}. That address is the page of the result.
+
+The server uses one pinned toolchain. The core is NEORV32 commit \texttt{aed9ee48} (hardware version 1.13.8.2). The compiler is xPack riscv-none-elf-gcc 15.2.0-1. The simulators are Verilator 5.055, from oss-cad-suite 2026-12-10, and GHDL 6.1.0. Synthesis is GHDL 6.1.0 to Verilog, Yosys 0.71+230 and nextpnr-ecp5 0.11.1-152, on an ECP5-45k in a CABGA381 package, speed grade 6, with a 100\,MHz target and five placement seeds. The SoC is the lean one: RV32IMC, caches off, 16\,KB instruction memory, 8\,KB data memory, CLINT and UART0 on, and the other peripherals off. The reported time is the measured cycles minus one empty call, divided by the median Fmax of the side named with the reading.
+
+\section*{Erratum}
+This version replaces the cycle counts of the first version. On this core the position of the code changes the count: a function that starts on a halfword takes other fetches than one that starts on a word. The first version left that position to the linker. Now every function and the measurement window start on a 4-byte boundary, and one empty call costs 34 cycles. The reference goes from 350{,}489 to 355{,}623 cycles and the extension from 70{,}736 to 72{,}834. The times go from 4{,}305.861 to 4{,}368.952\,$\mu$s and from 886.088 to 912.395\,$\mu$s, and the gain in time from 4.9$\times$ to 4.8$\times$. The source, the RTL, the area and the Fmax are the same.
+
 \section{Conclusion}
-Xphasor moves the per-sample work of a PMU into one scalar RISC-V instruction per channel-sample,
-with exact integer semantics that make a window of its output the P-class reference filter. On the
-NEORV32 it cuts that work by 10.4$\times$ and the load of an 8-channel PMU from 12.9\,\% to 2.5\,\%
-of a 100\,MHz core, for 1,063 LUT4, two block RAMs and two DSPs, without becoming the critical path.
-Future work includes measurements on an FPGA board with a real front end and GNSS clock, harmonic
-phasors from the same twiddle ROM, an M-class variant, and a faster report chain.
+Xphasor moves the per-sample work of a PMU into one scalar RISC-V instruction per channel-sample, with exact integer semantics that make a window of its output the P-class reference filter. On the lean NEORV32 the measured call, 160 samples of 8 channels, takes 72{,}834 cycles and 912.395\,$\mu$s against 355{,}623 cycles and 4{,}368.952\,$\mu$s in C, and at 4{,}800 samples/s the front end falls from 13.1\,\% to 2.7\,\% of the core at each side's median Fmax. The unit adds 988 LUT4, 893 flip-flops, two block RAMs and two DSPs. Its median Fmax is 79.79\,MHz (75.05--81.06). Future work includes a board measurement with a real front end and a GNSS clock, an M-class variant, and a faster report chain.
 
 % ------------------------------------------------------------------------------------------------
+
 \section*{Funding and Competing Interests}
 \emph{Funding.} This research was conducted independently by the author.
 
@@ -452,9 +426,7 @@ registry through which the Xphasor package is distributed. The author declares n
 competing interests related to this work.
 
 \section*{Acknowledgment}
-Generative AI (Claude, Anthropic) was used to assist with RTL and software implementation,
-simulation scripting and manuscript drafting. The author directed the work, verified the results
-and takes full responsibility for the content.
+An AI assistant (Claude, Anthropic) implemented the RTL and software, ran the simulations and syntheses, and drafted this manuscript under the author's direction. The author verified the results and is responsible for the content.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}

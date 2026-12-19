@@ -1,3 +1,7 @@
+> Medições históricas do SoC anterior; os números atuais estão no README e na página da extensão.
+>
+> Historical measurements of the previous SoC; the current numbers are in the README and on the extension page.
+
 # Synthesis: cost on a Lattice ECP5
 
 No FPGA board was used. These are synthesis and place-and-route results from the open flow

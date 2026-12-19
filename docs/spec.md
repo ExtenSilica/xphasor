@@ -1,3 +1,7 @@
+> Medições históricas do SoC anterior; os números atuais estão no README e na página da extensão.
+>
+> Historical measurements of the previous SoC; the current numbers are in the README and on the extension page.
+
 # Xphasor specification, version 0.1.0
 
 Xphasor adds four RV32 instructions for the signal-processing core of a phasor measurement

@@ -1,3 +1,5 @@
+> Medições históricas do SoC anterior; os números atuais estão no README e na página da extensão.
+
 # Xphasor: resumo em português
 
 Extensão RISC-V customizada com quatro instruções para o processamento de sinal de uma **PMU**

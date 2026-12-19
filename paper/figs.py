@@ -51,23 +51,4 @@ ax.grid(axis="x", alpha=0.25, lw=0.5)
 fig.tight_layout(pad=0.3)
 fig.savefig("fig_margins.pdf")
 
-# ---- Fig. load: CPU cycles per second for an 8-channel PMU --------------------------------
-txt = (D / "neorv32_run.txt").read_text()
-sw = float(re.search(r"BENCH sw\s+\d+ cycles\s+([\d.]+)", txt).group(1))
-hw = float(re.search(r"BENCH xphs\s+\d+ cycles\s+([\d.]+)", txt).group(1))
-rep = float(re.search(r"BENCH report \(8 channels\) (\d+)", txt).group(1))
-cs = 8 * 80 * 60
-fig, ax = plt.subplots(figsize=(W, 1.25))
-for y, (name, per) in enumerate([("Xphasor", hw), ("software", sw)]):
-    a, b = per * cs / 1e6, rep * 60 / 1e6
-    ax.barh(y, a, color=GREEN if name == "Xphasor" else "#BDBDBD", edgecolor="#333333", lw=0.4, height=0.55)
-    ax.barh(y, b, left=a, color="white", edgecolor="#333333", lw=0.4, height=0.55, hatch="////")
-    ax.text(a + b + 0.2, y, f"{a + b:.1f} M/s = {(a + b):.1f}% load", va="center", fontsize=6.8)
-ax.set_yticks([0, 1], ["Xphasor", "64-bit C"])
-ax.set_xlim(0, 21)
-ax.set_xlabel("million cycles per second (hatched: reports)")
-for s in ("top", "right"):
-    ax.spines[s].set_visible(False)
-fig.tight_layout(pad=0.3)
-fig.savefig("fig_load.pdf")
 print(dict(sw=sw, hw=hw, rep=rep))
