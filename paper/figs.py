@@ -50,5 +50,3 @@ for s in ("top", "right"):
 ax.grid(axis="x", alpha=0.25, lw=0.5)
 fig.tight_layout(pad=0.3)
 fig.savefig("fig_margins.pdf")
-
-print(dict(sw=sw, hw=hw, rep=rep))
