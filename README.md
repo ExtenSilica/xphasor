@@ -7,7 +7,7 @@ reporting rate and computes magnitude, angle, frequency and ROCOF in integers.
 
 **ISA:** RV32I or later · **Standard status:** custom · **Opcode:** CUSTOM-0, `funct7 = 0000010` · **License:** Apache-2.0
 
-**DOI:** [10.5281/zenodo.25167803](https://doi.org/10.5281/zenodo.25167803) · **Paper:** [10.5281/zenodo.25400616](https://doi.org/10.5281/zenodo.25400616)
+**DOI:** [10.5281/zenodo.25167803](https://doi.org/10.5281/zenodo.25167803) · **Paper:** [10.5281/zenodo.25419185](https://doi.org/10.5281/zenodo.25419185)
 
 | Mnemonic | funct3 | Operation |
 | --- | --- | --- |

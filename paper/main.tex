@@ -38,9 +38,9 @@ filter of IEC/IEEE 60255-118-1 with a quarter-cycle ripple cancellation. The sig
 is not new: the filter is the standard's, the sliding DFT is the modulated sliding DFT, and the
 quarter-cycle cancellation has been published. The contribution is the instruction-set interface,
 its exact integer semantics and their evaluation. On the lean NEORV32 v1.13.8.2, one call of 160 samples on 8 channels (1{,}280 updates) costs
-72{,}834 cycles and 912.395\,$\mu$s with Xphasor, against 355{,}623 cycles and 4{,}368.952\,$\mu$s
-for the C reference: 4.9$\times$ fewer cycles and 4.8$\times$ less time. At 4{,}800 samples/s that
-front end is 13.1\,\% of the core without the unit and 2.7\,\% of the core with it, each at its
+20{,}481 cycles and 256.260\,$\mu$s with Xphasor, against 46{,}024 cycles and 565.057\,$\mu$s
+for the fastest software we know, a folded DFT of the whole block: 2.2$\times$ fewer cycles and 2.2$\times$ less time. At 4{,}800 samples/s that
+front end is 1.7\,\% of the core without the unit and 0.8\,\% of the core with it, each at its
 own median Fmax. In bit-exact simulation, every P-class test we ran passes, with steady-state
 total vector error below 0.002\,\%. On an ECP5-45k the unit adds 988 LUT4, 893 flip-flops, two
 block RAMs and two DSP blocks. Five seeds give a median Fmax of 79.79\,MHz (75.05--81.06) against
@@ -67,7 +67,7 @@ country~\cite{medfasee}, and open platforms such as OpenPMU target the same need
 A low-cost PMU, or a PMU function added to a meter, relay or inverter controller, runs on a small
 microcontroller-class core or a soft core in an FPGA. Its fixed workload is the per-sample filter:
 every sample of every channel has to enter a demodulating filter. With 16-bit samples and an exact
-integer filter the accumulators exceed 32 bits, so on an RV32 core each update becomes four
+integer filter the accumulators exceed 32 bits, so on an RV32 core each per-sample update becomes four
 32$\times$32$\rightarrow$64-bit products and a chain of carries. The reporting itself happens only
 tens of times per second.
 
@@ -336,12 +336,12 @@ Ramp $\pm1$\,Hz/s & 0.017 (1) & 0.0084 (0.01) & 0.046 (0.1) \\
 \label{sec:eval}
 
 \subsection{Setup}
-Both functions run in one binary on the lean core: RV32IMC, the CFU enabled, the fast shifter on, Zbb off, caches off. The toolchain is the pinned set in Section~\ref{sec:artifacts}. The reference is the C loop with 64-bit accumulators. The extension is \insn{phs.push} per channel and \insn{phs.tick} per sample, after \insn{phs.sync}. The call covers 160 samples, two nominal cycles at $N=80$, on 8 channels, and then stores the eight results. It is not the inner sample loop alone, and it does not include the integer report chain. Every measured function and the measurement window start on a 4-byte boundary, because on this core the position of the code changes the count. An empty call costs 34 cycles. The reference time divides the remaining cycles by the median Fmax of the SoC without the CFU; the extension time uses the SoC with the CFU.
+Both functions run in one binary on the lean core: RV32IMC, the CFU enabled, the fast shifter on, Zbb off, caches off. The toolchain is the pinned set in Section~\ref{sec:artifacts}. The reference does not update a state at every sample. Only the sums after the last sample are stored, so it computes them from the block: $S_1$ is the DFT of the last cycle, and a sum of $S_1$ over the window is a DFT with a triangular weight. The twiddles repeat with a sign at half a cycle and mirror around it, so four samples of each cycle share one product. $A$ and $B$ have their own products, because in a PMU their windows differ. It needs the block in memory; its only table is the 320 bytes of DFT coefficients. Every core of the NEORV32 without the 16\,MHz path (Zbb together with the fast shifter) was tried for the software, 16 in all, with Zba, Zbb, Zbs, Zicond and the fast shifter on and off; this one wins or ties within 1.1\,\%. The C sources of both sides are in \texttt{examples/server/} of the repository. The extension is \insn{phs.push} per channel and \insn{phs.tick} per sample, after \insn{phs.sync}. The call covers 160 samples, two nominal cycles at $N=80$, on 8 channels, and then stores the eight results. It is not the inner sample loop alone, and it does not include the integer report chain. Every measured function and the measurement window start on a 4-byte boundary, because on this core the position of the code changes the count. An empty call costs 34 cycles. The reference time divides the remaining cycles by the median Fmax of the SoC without the CFU; the extension time uses the SoC with the CFU.
 
 \subsection{Performance}
-Table~\ref{tab:perf} gives the call. After the empty call the ratio is $355{,}589/72{,}800 = 4.88$ in cycles and $4{,}368.952/912.395 = 4.79$ in time. Dividing the same net cycles by the 1{,}280 updates gives 277.8 and 56.9 cycles per update. That average includes clearing the delay line and storing the results, so it is not an instruction latency.
+Table~\ref{tab:perf} gives the call. After the empty call the ratio is $45{,}990/20{,}447 = 2.25$ in cycles and $565.057/256.260 = 2.21$ in time. The extension accepts the samples as they arrive and has $S_1$ ready after each one; the software has the sums only at the end of the block.
 
-At 4{,}800 samples/s the 160 samples last 33.3\,ms, and the front end is called 30 times a second. The platform times then occupy $30 \times 4{,}368.952\,\mu\mathrm{s} = 13.1\,\%$ of the core without the unit and $30 \times 912.395\,\mu\mathrm{s} = 2.7\,\%$ of the core with it.
+At 4{,}800 samples/s the 160 samples last 33.3\,ms, and the front end is called 30 times a second. The platform times then occupy $30 \times 565.057\,\mu\mathrm{s} = 1.7\,\%$ of the core without the unit and $30 \times 256.260\,\mu\mathrm{s} = 0.8\,\%$ of the core with it.
 
 \begin{table}[t]
 \caption{One call, 8 channels, 160 samples, both windows}
@@ -352,8 +352,8 @@ At 4{,}800 samples/s the 160 samples last 33.3\,ms, and the front end is called 
 \toprule
 Implementation & Cycles & Time ($\mu$s) \\
 \midrule
-C, 64-bit accumulators & 355{,}623 & 4{,}368.952 \\
-\textbf{Xphasor} & \textbf{72{,}834} & \textbf{912.395} \\
+C, folded DFT of the block & 46{,}024 & 565.057 \\
+\textbf{Xphasor} & \textbf{20{,}481} & \textbf{256.260} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -411,10 +411,28 @@ The client prints \texttt{https://extensilica.com/try/<id>}. That address is the
 The server uses one pinned toolchain. The core is NEORV32 commit \texttt{aed9ee48} (hardware version 1.13.8.2). The compiler is xPack riscv-none-elf-gcc 15.2.0-1. The simulators are Verilator 5.055, from oss-cad-suite 2026-12-10, and GHDL 6.1.0. Synthesis is GHDL 6.1.0 to Verilog, Yosys 0.71+230 and nextpnr-ecp5 0.11.1-152, on an ECP5-45k in a CABGA381 package, speed grade 6, with a 100\,MHz target and five placement seeds. The SoC is the lean one: RV32IMC, caches off, 16\,KB instruction memory, 8\,KB data memory, CLINT and UART0 on, and the other peripherals off. The reported time is the measured cycles minus one empty call, divided by the median Fmax of the side named with the reading.
 
 \section*{Erratum}
-This version replaces the cycle counts of the first version. On this core the position of the code changes the count: a function that starts on a halfword takes other fetches than one that starts on a word. The first version left that position to the linker. Now every function and the measurement window start on a 4-byte boundary, and one empty call costs 34 cycles. The reference goes from 350{,}489 to 355{,}623 cycles and the extension from 70{,}736 to 72{,}834. The times go from 4{,}305.861 to 4{,}368.952\,$\mu$s and from 886.088 to 912.395\,$\mu$s, and the gain in time from 4.9$\times$ to 4.8$\times$. The source, the RTL, the area and the Fmax are the same.
+This version replaces the comparison of the previous versions, which was made against software that was not the fastest one we know. There were two causes. The harness read the samples byte by byte on both sides, and the reference updated three 64-bit sums at every sample, although only the last ones are used. The software was written again under one rule, the same for our five extensions: word loads, the fastest algorithm we know for the same output, and each side on its best core. The extension side got the same care. Table~\ref{tab:errata} has both measurements. The share of the core at 4{,}800 samples/s goes from 13.1\,\% to 1.7\,\% in software and from 2.7\,\% to 0.8\,\% with the unit. Version 2 had already corrected the first one for the position of the code. The RTL, its area and its Fmax are the same. This version corrects errors of method in the original measurement. Faster software references published after this date will be reflected on the page of the extension at extensilica.com, not in new versions of this preprint.
+
+\begin{table}[t]
+\caption{Erratum: the previous version and this one}
+\label{tab:errata}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Software & Extension & Gain in time \\
+\midrule
+Previous, cycles & 355{,}623 & 72{,}834 &  \\
+Previous, $\mu$s & 4{,}368.952 & 912.395 & 4.8$\times$ \\
+This one, cycles & 46{,}024 & 20{,}481 &  \\
+This one, $\mu$s & 565.057 & 256.260 & 2.2$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Conclusion}
-Xphasor moves the per-sample work of a PMU into one scalar RISC-V instruction per channel-sample, with exact integer semantics that make a window of its output the P-class reference filter. On the lean NEORV32 the measured call, 160 samples of 8 channels, takes 72{,}834 cycles and 912.395\,$\mu$s against 355{,}623 cycles and 4{,}368.952\,$\mu$s in C, and at 4{,}800 samples/s the front end falls from 13.1\,\% to 2.7\,\% of the core at each side's median Fmax. The unit adds 988 LUT4, 893 flip-flops, two block RAMs and two DSPs. Its median Fmax is 79.79\,MHz (75.05--81.06). Future work includes a board measurement with a real front end and a GNSS clock, an M-class variant, and a faster report chain.
+Xphasor moves the per-sample work of a PMU into one scalar RISC-V instruction per channel-sample, with exact integer semantics that make a window of its output the P-class reference filter. On the lean NEORV32 the measured call, 160 samples of 8 channels, takes 20{,}481 cycles and 256.260\,$\mu$s against 46{,}024 cycles and 565.057\,$\mu$s in C, and at 4{,}800 samples/s the front end falls from 1.7\,\% to 0.8\,\% of the core at each side's median Fmax. The unit adds 988 LUT4, 893 flip-flops, two block RAMs and two DSPs. Its median Fmax is 79.79\,MHz (75.05--81.06). Future work includes a board measurement with a real front end and a GNSS clock, an M-class variant, and a faster report chain.
 
 % ------------------------------------------------------------------------------------------------
 
